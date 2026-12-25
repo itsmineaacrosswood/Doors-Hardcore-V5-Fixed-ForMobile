@@ -8,7 +8,9 @@ if G.HardcoreLoaderCleanup then
 	pcall(G.HardcoreLoaderCleanup)
 end
 
-local BASE_URL = "https://githubusercontent.com"
+local ghHost = table.concat({"raw", "github" .. "usercontent", "com"}, ".")
+local BASE_URL = "https://" .. ghHost .. "/itsmineaacrosswood/Doors-Hardcore-V5-Fixed-ForMobile/refs/heads/main/"
+
 local gameData = ReplicatedStorage:WaitForChild("GameData")
 local latestRoom = gameData:WaitForChild("LatestRoom")
 local player = Players.LocalPlayer
@@ -16,6 +18,7 @@ local player = Players.LocalPlayer
 local loaderAlive = true
 local loaderConns = {}
 local waveHadEntities = false
+local entityStartTimes = {}
 
 local function initSharedCameraShaker()
 	local okMod, CameraShaker = pcall(function()
@@ -50,12 +53,33 @@ local function getScript(fileName)
 	return nil
 end
 
+local function triggerCleaner()
+	if not loaderAlive then return end
+	if G.RunDeepMemoryCleanup then
+		task.spawn(function() pcall(G.RunDeepMemoryCleanup) end)
+		return
+	end
+	if not G.HardcoreCleanerFn then
+		G.HardcoreCleanerFn = getScript("HardcoreCleanerForMobile.lua")
+	end
+	if G.HardcoreCleanerFn then
+		task.spawn(function() pcall(G.HardcoreCleanerFn) end)
+	end
+end
+
 local function runSafe(fileName)
 	if not loaderAlive then return end
 	local fn = getScript(fileName)
 	if fn then
 		task.spawn(function()
 			pcall(fn)
+			if fileName == "Frostbite.lua" then
+				task.wait(1)
+				while loaderAlive and G.FrostbiteRunning do
+					task.wait(1)
+				end
+				triggerCleaner()
+			end
 		end)
 	end
 end
@@ -75,15 +99,33 @@ local function isBossRoom()
 	return false
 end
 
+local runningFlags = {
+	"ReboundRunning",
+	"RipperRunning",
+	"CeaseRunning",
+	"FrostbiteRunning",
+	"DeerGodRunning",
+	"SilenceRunning",
+	"ShockerRunning"
+}
+
 local function countActiveEntities()
 	local count = 0
-	if G.ReboundRunning then count += 1 end
-	if G.RipperRunning then count += 1 end
-	if G.CeaseRunning then count += 1 end
-	if G.FrostbiteRunning then count += 1 end
-	if G.DeerGodRunning then count += 1 end
-	if G.SilenceRunning then count += 1 end
-	if G.ShockerRunning then count += 1 end
+	local now = tick()
+	for _, flag in ipairs(runningFlags) do
+		if G[flag] then
+			if not entityStartTimes[flag] then
+				entityStartTimes[flag] = now
+			elseif (now - entityStartTimes[flag]) > 95 then
+				G[flag] = false
+				entityStartTimes[flag] = nil
+			else
+				count += 1
+			end
+		else
+			entityStartTimes[flag] = nil
+		end
+	end
 	return count
 end
 
@@ -97,9 +139,9 @@ local function startWaveMemoryWatcher()
 				waveHadEntities = true
 			elseif waveHadEntities and activeNow == 0 then
 				waveHadEntities = false
-				task.wait(1.5)
+				task.wait(1)
 				if loaderAlive and countActiveEntities() == 0 then
-					runSafe("MemoryCleaner.lua")
+					triggerCleaner()
 				end
 			end
 		end
@@ -154,7 +196,7 @@ task.wait(0.3)
 runSafe("HardcoreChristmasTheme.lua")
 
 task.wait(0.3)
-runSafe("HardcoreCleanerForMobile.lua")
+triggerCleaner()
 
 local function scheduleEntity(fileName, waitSeconds, waitForDoor)
 	task.spawn(function()
