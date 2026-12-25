@@ -17,8 +17,9 @@ local player = Players.LocalPlayer
 
 local loaderAlive = true
 local loaderConns = {}
-local waveHadEntities = false
 local entityStartTimes = {}
+local lastCleanupTick = tick()
+local figureCleaned = false
 
 local function initSharedCameraShaker()
 	local okMod, CameraShaker = pcall(function()
@@ -55,6 +56,7 @@ end
 
 local function triggerCleaner()
 	if not loaderAlive then return end
+	lastCleanupTick = tick()
 	if G.RunDeepMemoryCleanup then
 		task.spawn(function() pcall(G.RunDeepMemoryCleanup) end)
 		return
@@ -73,13 +75,6 @@ local function runSafe(fileName)
 	if fn then
 		task.spawn(function()
 			pcall(fn)
-			if fileName == "Frostbite.lua" then
-				task.wait(1)
-				while loaderAlive and G.FrostbiteRunning do
-					task.wait(1)
-				end
-				triggerCleaner()
-			end
 		end)
 	end
 end
@@ -129,20 +124,27 @@ local function countActiveEntities()
 	return count
 end
 
-local function startWaveMemoryWatcher()
-	task.spawn(function()
-		while loaderAlive do
-			task.wait(2)
-			if not loaderAlive then break end
-			local activeNow = countActiveEntities()
-			if activeNow > 0 then
-				waveHadEntities = true
-			elseif waveHadEntities and activeNow == 0 then
-				waveHadEntities = false
-				task.wait(1)
-				if loaderAlive and countActiveEntities() == 0 then
+local function startTimedAndFigureCleaner()
+	lastCleanupTick = tick()
+
+	table.insert(loaderConns, latestRoom.Changed:Connect(function(newRoom)
+		if not loaderAlive then return end
+		if newRoom == 50 and not figureCleaned then
+			figureCleaned = true
+			task.delay(1, function()
+				if loaderAlive then
 					triggerCleaner()
 				end
+			end)
+		end
+	end))
+
+	task.spawn(function()
+		while loaderAlive do
+			task.wait(5)
+			if not loaderAlive then break end
+			if (tick() - lastCleanupTick) >= 400 then
+				triggerCleaner()
 			end
 		end
 	end)
@@ -181,7 +183,7 @@ task.spawn(function()
 	mainGame.caption("Merry Christmas!", true)
 end)
 
-startWaveMemoryWatcher()
+startTimedAndFigureCleaner()
 
 task.wait(1)
 runSafe("Sprint.lua")
@@ -215,7 +217,6 @@ local function scheduleEntity(fileName, waitSeconds, waitForDoor)
 			end
 			if not loaderAlive then break end
 
-			waveHadEntities = true
 			runSafe(fileName)
 		end
 	end)
@@ -231,7 +232,6 @@ scheduleEntity("Silence.lua", 487, false)
 
 G.HardcoreLoaderCleanup = function()
 	loaderAlive = false
-	waveHadEntities = false
 	for _, conn in ipairs(loaderConns) do
 		pcall(function() conn:Disconnect() end)
 	end
