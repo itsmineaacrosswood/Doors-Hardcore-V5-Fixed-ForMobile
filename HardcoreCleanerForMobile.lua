@@ -1,4 +1,4 @@
--- AntiFroze for mobile
+-- Antilag & freezing interface
 local G = getgenv()
 local Workspace = game:GetService("Workspace")
 local Lighting = game:GetService("Lighting")
@@ -21,6 +21,42 @@ local function wipeCacheSafe(cacheObj, isRunning)
 	end
 end
 
+local modFilePrefixes = {
+	"rebound_",
+	"ripper_v2_",
+	"cease_",
+	"frost_",
+	"shocker_v5_",
+	"silence_v2_",
+	"deergodchase_",
+	"HardcoreAchImg_"
+}
+
+local function cleanExecutorWorkspaceFiles()
+	if not (listfiles and delfile) then return 0 end
+	local deletedBytes = 0
+	local okList, files = pcall(listfiles, "")
+	if not okList or type(files) ~= "table" then return 0 end
+
+	for _, filePath in ipairs(files) do
+		local nameOnly = tostring(filePath):match("([^/\\]+)$") or tostring(filePath)
+		for _, prefix in ipairs(modFilePrefixes) do
+			if nameOnly:sub(1, #prefix) == prefix then
+				if readfile then
+					local okRead, content = pcall(readfile, filePath)
+					if okRead and type(content) == "string" then
+						deletedBytes += #content
+					end
+				end
+				pcall(delfile, filePath)
+				task.wait(0.02)
+				break
+			end
+		end
+	end
+	return deletedBytes
+end
+
 local function RunRealMobileCleanup()
 	if G.CleanerBusy then return end
 	G.CleanerBusy = true
@@ -41,6 +77,8 @@ local function RunRealMobileCleanup()
 				end
 			end
 		end
+
+		cleanExecutorWorkspaceFiles()
 
 		local gameData = ReplicatedStorage:FindFirstChild("GameData")
 		local latestRoom = gameData and gameData:FindFirstChild("LatestRoom")
@@ -112,9 +150,14 @@ local function RunRealMobileCleanup()
 			task.wait(0.05)
 		end
 
+		if G.ResetMonitorBaseline then
+			pcall(G.ResetMonitorBaseline)
+		end
+
 		G.CleanerBusy = false
 	end)
 end
 
 G.RunDeepMemoryCleanup = RunRealMobileCleanup
 RunRealMobileCleanup()
+
