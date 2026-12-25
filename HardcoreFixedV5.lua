@@ -131,7 +131,7 @@ task.spawn(function()
 	if not loaderAlive then return end
 
 	caption.TextColor3 = Color3.fromRGB(164, 255, 156)
-	mainGame.caption("Fix version made by Sunetax & Francisco1692 (Mobile Anti-Freeze)", true)
+	mainGame.caption("Fix version made by Sunetax & Francisco1692", true)
 	task.wait(5)
 	if not loaderAlive then return end
 
