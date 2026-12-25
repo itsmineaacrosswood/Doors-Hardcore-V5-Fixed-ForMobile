@@ -19,7 +19,8 @@ local loaderAlive = true
 local loaderConns = {}
 local entityStartTimes = {}
 local lastCleanupTick = tick()
-local figureCleaned = false
+local afterFigureCleaned = false
+local scriptFnCache = {}
 
 local function initSharedCameraShaker()
 	local okMod, CameraShaker = pcall(function()
@@ -44,12 +45,19 @@ end
 initSharedCameraShaker()
 
 local function getScript(fileName)
+	if scriptFnCache[fileName] then
+		return scriptFnCache[fileName]
+	end
 	local url = BASE_URL .. fileName
 	local ok, res = pcall(function()
 		return game:HttpGet(url)
 	end)
 	if ok and type(res) == "string" and #res > 20 then
-		return loadstring(res)
+		local compiled = loadstring(res)
+		if compiled then
+			scriptFnCache[fileName] = compiled
+			return compiled
+		end
 	end
 	return nil
 end
@@ -57,15 +65,15 @@ end
 local function triggerCleaner()
 	if not loaderAlive then return end
 	lastCleanupTick = tick()
+	if G.CleanerBusy then return end
+
 	if G.RunDeepMemoryCleanup then
 		task.spawn(function() pcall(G.RunDeepMemoryCleanup) end)
 		return
 	end
-	if not G.HardcoreCleanerFn then
-		G.HardcoreCleanerFn = getScript("HardcoreCleanerForMobile.lua")
-	end
-	if G.HardcoreCleanerFn then
-		task.spawn(function() pcall(G.HardcoreCleanerFn) end)
+	local cleanerFn = getScript("HardcoreCleanerForMobile.lua")
+	if cleanerFn then
+		task.spawn(function() pcall(cleanerFn) end)
 	end
 end
 
@@ -129,10 +137,16 @@ local function startTimedAndFigureCleaner()
 
 	table.insert(loaderConns, latestRoom.Changed:Connect(function(newRoom)
 		if not loaderAlive then return end
-		if newRoom == 50 and not figureCleaned then
-			figureCleaned = true
-			task.delay(1, function()
-				if loaderAlive then
+		if newRoom == 51 and not afterFigureCleaned then
+			afterFigureCleaned = true
+			task.delay(4, function()
+				if loaderAlive and not isBossRoom() then
+					triggerCleaner()
+				end
+			end)
+		elseif newRoom > 51 and (newRoom % 10 == 0) and not G.CleanerBusy then
+			task.delay(3, function()
+				if loaderAlive and not isBossRoom() and not G.CleanerBusy then
 					triggerCleaner()
 				end
 			end)
@@ -143,8 +157,11 @@ local function startTimedAndFigureCleaner()
 		while loaderAlive do
 			task.wait(5)
 			if not loaderAlive then break end
-			if (tick() - lastCleanupTick) >= 400 then
-				triggerCleaner()
+			if not isBossRoom() then
+				local currentInterval = (latestRoom.Value >= 51) and 150 or 300
+				if (tick() - lastCleanupTick) >= currentInterval then
+					triggerCleaner()
+				end
 			end
 		end
 	end)
@@ -175,7 +192,7 @@ task.spawn(function()
 	if not loaderAlive then return end
 
 	caption.TextColor3 = Color3.fromRGB(164, 255, 156)
-	mainGame.caption("Fix version made by Sunetax & Francisco1692", true)
+	mainGame.caption("Fix version made by Sunetax & Francisco1692 (Mobile Anti-Freeze)", true)
 	task.wait(5)
 	if not loaderAlive then return end
 
@@ -232,6 +249,8 @@ scheduleEntity("Silence.lua", 487, false)
 
 G.HardcoreLoaderCleanup = function()
 	loaderAlive = false
+	G.CleanerBusy = false
+	table.clear(scriptFnCache)
 	for _, conn in ipairs(loaderConns) do
 		pcall(function() conn:Disconnect() end)
 	end
