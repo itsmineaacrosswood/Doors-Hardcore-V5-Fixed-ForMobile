@@ -1,3 +1,4 @@
+-- Deergod Fixed (V5)
 local G = getgenv()
 local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
