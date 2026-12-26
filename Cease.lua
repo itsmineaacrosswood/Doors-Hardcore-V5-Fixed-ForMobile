@@ -71,7 +71,7 @@ local function ceasetheroom()
 	if G.CeaseRunning then return end
 	G.CeaseRunning = true
 
-	local flySpeed = 62
+	local flySpeed = 58
 	local heightOffset = Vector3.new(0, 3.8, 0)
 	local gameData = ReplicatedStorage:WaitForChild("GameData")
 	local latestRoom = gameData:WaitForChild("LatestRoom")
@@ -97,7 +97,7 @@ local function ceasetheroom()
 		elseif obj:IsA("BodyMover") then
 			obj:Destroy()
 		elseif obj:IsA("ParticleEmitter") then
-			if obj.Rate > 35 then obj.Rate = 35 end
+			if obj.Rate > 18 then obj.Rate = 18 end
 		end
 	end
 
@@ -112,21 +112,9 @@ local function ceasetheroom()
 	end
 
 	local camShake = G.SharedCamShake
-	if not camShake then
-		local okShake, mod = pcall(function() return require(ReplicatedStorage:WaitForChild("CameraShaker")) end)
-		if okShake and mod then
-			local camera = Workspace.CurrentCamera
-			camShake = mod.new(Enum.RenderPriority.Last.Value, function(cf)
-				if camera then camera.CFrame = camera.CFrame * cf end
-			end)
-			camShake:Start()
-		end
-	else
-		pcall(function() camShake:Start() end)
-	end
-
 	if camShake then
-		camShake:ShakeOnce(7, 5, 0.1, 2.5)
+		pcall(function() camShake:Start() end)
+		camShake:ShakeOnce(2.4, 25, 0.5, 2)
 	end
 
 	local silenceSound = entity:FindFirstChild("Silence", true)
@@ -167,19 +155,18 @@ local function ceasetheroom()
 	task.wait(2)
 	if rushSound and rushSound:IsA("Sound") and entity.Parent then rushSound:Play() end
 
-	local roomNumbers = {}
-	for _, r in ipairs(currentRooms:GetChildren()) do
-		local num = tonumber(r.Name)
-		if num then
-			table.insert(roomNumbers, num)
-		end
-	end
-	table.sort(roomNumbers)
-
+	local startRoomNum = math.max(1, latestRoom.Value - 6)
+	local endRoomNum = latestRoom.Value + 1
 	local waypoints = {}
-	for _, num in ipairs(roomNumbers) do
+
+	for num = startRoomNum, endRoomNum do
 		local room = currentRooms:FindFirstChild(tostring(num))
 		if room then
+			local entrance = room:FindFirstChild("RoomEntrance")
+			if entrance then
+				table.insert(waypoints, entrance.CFrame + heightOffset)
+			end
+
 			local nodes = room:FindFirstChild("Nodes")
 			local nodeChildren = nodes and nodes:GetChildren() or {}
 			if #nodeChildren > 0 then
@@ -187,13 +174,18 @@ local function ceasetheroom()
 					local n = nodes:FindFirstChild(tostring(v))
 					if n then table.insert(waypoints, n.CFrame + heightOffset) end
 				end
-			else
-				local entrance = room:FindFirstChild("RoomEntrance")
-				local exit = room:FindFirstChild("RoomExit")
-				if entrance then table.insert(waypoints, entrance.CFrame + heightOffset) end
-				if exit then table.insert(waypoints, exit.CFrame + heightOffset) end
-				if not entrance and not exit then
-					table.insert(waypoints, room:GetBoundingBox() + heightOffset)
+			end
+
+			local exit = room:FindFirstChild("RoomExit")
+			if exit then
+				table.insert(waypoints, exit.CFrame + heightOffset)
+			end
+
+			if num == endRoomNum then
+				local doorModel = room:FindFirstChild("Door")
+				local doorPart = doorModel and (doorModel:FindFirstChild("Door") or doorModel:FindFirstChildWhichIsA("BasePart"))
+				if doorPart then
+					table.insert(waypoints, doorPart.CFrame + heightOffset)
 				end
 			end
 		end
@@ -223,6 +215,7 @@ local function ceasetheroom()
 		return false
 	end
 
+	local shakenRecently = false
 	task.spawn(function()
 		while active and entity and entity.Parent and not killed do
 			task.wait(0.12)
@@ -245,10 +238,10 @@ local function ceasetheroom()
 					end)
 					break
 				end
-				local dist = (entityPart.Position - hrp.Position).Magnitude
-				if 130 >= dist and camShake then
-					local power = math.clamp(1 - (dist / 130), 0.15, 1)
-					camShake:ShakeOnce(9 * power, 12, 0.05, 0.35)
+				if 65 >= (entityPart.Position - hrp.Position).Magnitude and camShake and not shakenRecently then
+					shakenRecently = true
+					camShake:ShakeOnce(2.4, 25, 0.5, 2)
+					task.delay(1.8, function() shakenRecently = false end)
 				end
 			end
 		end
@@ -278,9 +271,17 @@ local function ceasetheroom()
 
 	if rushSound and rushSound:IsA("Sound") then rushSound:Stop() end
 	if silenceSound and silenceSound:IsA("Sound") then silenceSound:Stop() end
+
+	for _, obj in ipairs(entity:GetDescendants()) do
+		if obj:IsA("BasePart") then
+			obj.Anchored = false
+			obj.CanCollide = false
+		end
+	end
 	if entityPart and entityPart.Parent then
 		entityPart.Anchored = false
 	end
+
 	Debris:AddItem(entity, 3)
 	G.CeaseRunning = false
 end
