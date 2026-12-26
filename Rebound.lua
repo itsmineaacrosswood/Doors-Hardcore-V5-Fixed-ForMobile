@@ -1,3 +1,4 @@
+-- Rebound Fixed (V5)
 local G = getgenv()
 local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
@@ -26,7 +27,7 @@ local function hashString(u)
 	return tostring(hash)
 end
 
-G.LoadGithubAudio = function(url)
+local function loadReboundAudio(url)
 	if G.ReboundAssetCache.audio[url] then
 		return G.ReboundAssetCache.audio[url]
 	end
@@ -60,7 +61,7 @@ G.LoadGithubAudio = function(url)
 	return nil
 end
 
-G.LoadGithubModel = function(url)
+local function loadReboundModel(url)
 	if G.ReboundAssetCache.modelTemplate and G.ReboundAssetCache.modelTemplate.Parent ~= nil then
 		local okClone, cloned = pcall(function() return G.ReboundAssetCache.modelTemplate:Clone() end)
 		if okClone and cloned then return cloned end
@@ -152,7 +153,7 @@ local function triggerReboundJumpscare(plr, movingSound)
 	end)
 
 	task.spawn(function()
-		local jsAudio = G.LoadGithubAudio(JS_SND_URL)
+		local jsAudio = loadReboundAudio(JS_SND_URL)
 		if jsAudio then
 			local jumpscare = Instance.new("Sound")
 			jumpscare.SoundId = jsAudio
@@ -201,6 +202,25 @@ local function triggerReboundJumpscare(plr, movingSound)
 	end)
 end
 
+local function getCamShaker()
+	if G.SharedCamShake then
+		pcall(function() G.SharedCamShake:Start() end)
+		return G.SharedCamShake
+	end
+	local okShake, cameraShaker = pcall(require, ReplicatedStorage:WaitForChild("CameraShaker"))
+	if okShake and cameraShaker then
+		local camera = Workspace.CurrentCamera
+		local cs = cameraShaker.new(Enum.RenderPriority.Last.Value, function(cf)
+			if camera then
+				camera.CFrame = camera.CFrame * cf
+			end
+		end)
+		cs:Start()
+		return cs
+	end
+	return nil
+end
+
 local function runSingleReboundPass(camShake, state)
 	if state.playerDied then return end
 
@@ -211,7 +231,7 @@ local function runSingleReboundPass(camShake, state)
 	local plusRoom = latestRoom.Value + 1
 	local speed = 2
 
-	local entity = G.LoadGithubModel(MODEL_URL)
+	local entity = loadReboundModel(MODEL_URL)
 	if not entity then return end
 
 	local entityPart = entity.PrimaryPart or entity:FindFirstChildWhichIsA("BasePart")
@@ -228,12 +248,14 @@ local function runSingleReboundPass(camShake, state)
 			part.CanCollide = false
 			part.Anchored = true
 			part.CastShadow = false
+		elseif part:IsA("ParticleEmitter") then
+			if part.Rate > 35 then part.Rate = 35 end
 		end
 	end
 
 	entityPart.CFrame = exitPart.CFrame + Vector3.new(0, 0.6, 0)
 	entity.Parent = Workspace
-	Debris:AddItem(entity, 35)
+	Debris:AddItem(entity, 50)
 
 	task.wait(4)
 	if not entity.Parent or isBossActive(latestRoom) or state.playerDied then
@@ -241,7 +263,7 @@ local function runSingleReboundPass(camShake, state)
 		return
 	end
 
-	local rebmoving = G.LoadGithubAudio(MOVE_SND_URL)
+	local rebmoving = loadReboundAudio(MOVE_SND_URL)
 	local moving = Instance.new("Sound")
 	if rebmoving then moving.SoundId = rebmoving end
 	moving.Volume = 10
@@ -251,11 +273,10 @@ local function runSingleReboundPass(camShake, state)
 
 	local rayParams = RaycastParams.new()
 	rayParams.FilterType = Enum.RaycastFilterType.Exclude
-	local shakenThisPass = false
 
 	task.spawn(function()
 		while entity and entity.Parent and entityPart and entityPart.Parent and not state.playerDied do
-			task.wait(0.2)
+			task.wait(0.25)
 			if not isPlayerAlive(plr) then
 				state.playerDied = true
 				break
@@ -265,9 +286,9 @@ local function runSingleReboundPass(camShake, state)
 			local hrp = char:FindFirstChild("HumanoidRootPart")
 			local dist = (entityPart.Position - hrp.Position).Magnitude
 
-			if 60 >= dist and not shakenThisPass and camShake then
-				shakenThisPass = true
-				camShake:ShakeOnce(14, 9, 0, 2, 1, 6)
+			if camShake and 150 >= dist then
+				local power = math.clamp(1 - (dist / 150), 0.15, 1)
+				camShake:ShakeOnce(12 * power, 10, 0.05, 0.45)
 			end
 
 			if 50 >= dist and not char:GetAttribute("Hiding") and not isBossActive(latestRoom) then
@@ -313,7 +334,7 @@ local function SpawnReb()
 	local state = {playerDied = false}
 	local maxRebounds = 5
 
-	local rebarrival = G.LoadGithubAudio(WARN_SND_URL)
+	local rebarrival = loadReboundAudio(WARN_SND_URL)
 	if rebarrival then
 		local arrival = Instance.new("Sound")
 		arrival.SoundId = rebarrival
@@ -323,17 +344,9 @@ local function SpawnReb()
 		Debris:AddItem(arrival, 8)
 	end
 
-	local camShake = nil
-	local okShake, cameraShaker = pcall(require, ReplicatedStorage:WaitForChild("CameraShaker"))
-	if okShake and cameraShaker then
-		local camera = Workspace.CurrentCamera
-		camShake = cameraShaker.new(Enum.RenderPriority.Camera.Value, function(cf)
-			if camera then
-				camera.CFrame = camera.CFrame * cf
-			end
-		end)
-		camShake:Start()
-		camShake:ShakeOnce(10, 3, 0.1, 6, 2, 0.5)
+	local camShake = getCamShaker()
+	if camShake then
+		camShake:ShakeOnce(9, 4, 0.1, 4.5)
 	end
 
 	local warnEffect = Instance.new("ColorCorrectionEffect")
@@ -363,10 +376,6 @@ local function SpawnReb()
 		task.wait(2)
 		pcall(runSingleReboundPass, camShake, state)
 		maxRebounds -= 1
-	end
-
-	if camShake then
-		pcall(function() camShake:Stop() end)
 	end
 
 	if not state.playerDied and isPlayerAlive(Players.LocalPlayer) and G.GrantHardcoreAchievement then
