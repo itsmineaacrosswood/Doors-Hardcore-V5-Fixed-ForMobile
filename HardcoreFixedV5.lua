@@ -35,7 +35,7 @@ local function initSharedCameraShaker()
 	if not okMod or not CameraShaker then return end
 
 	if not G.SharedCamShake then
-		local shaker = CameraShaker.new(Enum.RenderPriority.Camera.Value + 1, function(cf)
+		local shaker = CameraShaker.new(Enum.RenderPriority.Last.Value, function(cf)
 			local cam = Workspace.CurrentCamera
 			if cam then
 				cam.CFrame = cam.CFrame * cf
@@ -47,6 +47,9 @@ local function initSharedCameraShaker()
 		G.SharedCamPresets = CameraShaker.Presets
 
 		CameraShaker.new = function()
+			if G.SharedCamShake then
+				pcall(function() G.SharedCamShake:Start() end)
+			end
 			return G.SharedCamShake
 		end
 	end
