@@ -1,4 +1,4 @@
--- Antilag & freezing interface
+-- Cleaner
 local G = getgenv()
 local Workspace = game:GetService("Workspace")
 local Lighting = game:GetService("Lighting")
@@ -6,84 +6,51 @@ local SoundService = game:GetService("SoundService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
 
-local function RunSafeMobileCleanup()
+local function RunClean()
 	if G.CleanerBusy then return end
 	G.CleanerBusy = true
 
-	task.spawn(function()
-		local gameData = ReplicatedStorage:FindFirstChild("GameData")
-		local latestRoom = gameData and gameData:FindFirstChild("LatestRoom")
-		local currentNum = latestRoom and latestRoom.Value or 0
-
-		local junkNames = {
-			ripperAnchor = true,
-			CustomChristmasTree = true
-		}
-		if not G.RipperRunning then junkNames.Death = true end
-		if not G.SilenceRunning then junkNames.Silence = true end
-		if not G.CeaseRunning then junkNames.Cease = true end
-		if not G.ShockerRunning then junkNames.Shocker = true end
-
-		for _, obj in ipairs(Workspace:GetChildren()) do
-			if junkNames[obj.Name] then
-				pcall(function() obj:Destroy() end)
-				task.wait(0.03)
-			elseif obj:IsA("Sound") and not obj.IsPlaying then
-				pcall(function() obj:Destroy() end)
-				task.wait(0.03)
-			end
+	for _, k in ipairs({"DeerGodAssetCache", "FrostbiteAssetCache", "SilenceAssetCache", "RipperAssetCache", "ReboundAssetCache", "CeaseAssetCache"}) do
+		local c = G[k]
+		if type(c) == "table" and c.modelTemplate then
+			pcall(function() c.modelTemplate:Destroy() end)
+			c.modelTemplate = nil
 		end
+	end
 
-		for _, obj in ipairs(Lighting:GetChildren()) do
-			if (obj.Name == "FrostbiteColorCorrection" and not G.FrostbiteRunning) or obj.Name == "ReboundWarnEffect" then
-				pcall(function() obj:Destroy() end)
-			end
+	local junk = {ripperAnchor = true, CustomChristmasTree = true, Death = true, Silence = true, Cease = true, Shocker = true}
+	for _, o in ipairs(Workspace:GetChildren()) do
+		if junk[o.Name] or (o:IsA("Sound") and not o.IsPlaying) then pcall(function() o:Destroy() end) end
+	end
+
+	for _, o in ipairs(Lighting:GetChildren()) do
+		if o.Name == "FrostbiteColorCorrection" or o.Name == "ReboundWarnEffect" then pcall(function() o:Destroy() end) end
+	end
+
+	for _, s in ipairs(SoundService:GetChildren()) do
+		if s:IsA("Sound") and s.Name ~= "CustomChristmasMusic" and not s.IsPlaying then pcall(function() s:Destroy() end) end
+	end
+
+	local pg = Players.LocalPlayer and Players.LocalPlayer:FindFirstChild("PlayerGui")
+	if pg then
+		if pg:FindFirstChild("Noise") then pcall(function() pg.Noise:Destroy() end) end
+		if pg:FindFirstChild("ReboundJs") then pcall(function() pg.ReboundJs:Destroy() end) end
+	end
+
+	local cur = ReplicatedStorage.GameData.LatestRoom.Value
+	for _, r in ipairs(Workspace.CurrentRooms:GetChildren()) do
+		local n = tonumber(r.Name)
+		if n and (cur - n) >= 1 then
+			local g = r:FindFirstChild("CustomChristmasGarlands")
+			if g then pcall(function() g:Destroy() end) end
+			local t = r:FindFirstChild("CustomChristmasTree")
+			if t then pcall(function() t:Destroy() end) end
 		end
+	end
 
-		for _, snd in ipairs(SoundService:GetChildren()) do
-			if snd:IsA("Sound") and snd.Name ~= "CustomChristmasMusic" and not snd.IsPlaying then
-				pcall(function() snd:Destroy() end)
-			end
-		end
-
-		local plr = Players.LocalPlayer
-		local pGui = plr and plr:FindFirstChild("PlayerGui")
-		if pGui then
-			if not G.RipperRunning and pGui:FindFirstChild("Noise") then
-				pcall(function() pGui.Noise:Destroy() end)
-			end
-			if not G.ReboundRunning and pGui:FindFirstChild("ReboundJs") then
-				pcall(function() pGui.ReboundJs:Destroy() end)
-			end
-		end
-
-		local currentRooms = Workspace:FindFirstChild("CurrentRooms")
-		if currentRooms and currentNum > 0 then
-			for _, room in ipairs(currentRooms:GetChildren()) do
-				local rNum = tonumber(room.Name)
-				if rNum and (currentNum - rNum) >= 1 then
-					local garlands = room:FindFirstChild("CustomChristmasGarlands")
-					if garlands then
-						pcall(function() garlands:Destroy() end)
-						task.wait(0.04)
-					end
-					local tree = room:FindFirstChild("CustomChristmasTree")
-					if tree then
-						pcall(function() tree:Destroy() end)
-						task.wait(0.04)
-					end
-				end
-			end
-		end
-
-		for i = 1, 3 do
-			pcall(collectgarbage, "collect")
-			task.wait(0.05)
-		end
-
-		G.CleanerBusy = false
-	end)
+	pcall(collectgarbage, "collect")
+	G.CleanerBusy = false
 end
 
-G.RunDeepMemoryCleanup = RunSafeMobileCleanup
-RunSafeMobileCleanup()
+G.RunDeepMemoryCleanup = RunClean
+RunClean()
