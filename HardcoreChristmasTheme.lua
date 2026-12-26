@@ -22,7 +22,6 @@ local earlySpawnsCount = 0
 local lateSpawnsCount = 0
 local activeTrees = {}
 local activeGarlandFolders = {}
-local activeGarlandBulbs = {}
 local themeAlive = true
 local themeConns = {}
 
@@ -113,27 +112,6 @@ local function stylePart(part)
 		part:SetAttribute("ChristmasStyled", true)
 		part.Color = Color3.fromRGB(145, 25, 30)
 	end
-end
-
-local function startGarlandTwinkleLoop()
-	task.spawn(function()
-		local step = 0
-		while themeAlive do
-			step += 1
-			for i = #activeGarlandBulbs, 1, -1 do
-				local item = activeGarlandBulbs[i]
-				if not item.bulb or not item.bulb.Parent then
-					table.remove(activeGarlandBulbs, i)
-				else
-					local colorIdx = ((step + item.offset) % #GARLAND_COLORS) + 1
-					local isBright = ((step + item.offset) % 2) == 0
-					item.bulb.Color = GARLAND_COLORS[colorIdx]
-					item.bulb.Transparency = isBright and 0 or 0.25
-				end
-			end
-			task.wait(0.6)
-		end
-	end)
 end
 
 local function createWireSegment(p1, p2, parent)
@@ -231,11 +209,9 @@ local function spawnRoomGarlands(room, roomNum)
 			bulb.CanQuery = false
 			bulb.CastShadow = false
 			bulb.Material = Enum.Material.Neon
-			bulb.Color = GARLAND_COLORS[(b % #GARLAND_COLORS) + 1]
+			bulb.Color = GARLAND_COLORS[((b + w) % #GARLAND_COLORS) + 1]
 			bulb:SetAttribute("ChristmasStyled", true)
 			bulb.Parent = garlandFolder
-
-			table.insert(activeGarlandBulbs, {bulb = bulb, offset = b + w})
 		end
 	end
 end
@@ -395,12 +371,10 @@ G.ChristmasCleanup = function()
 		pcall(function() c:Disconnect() end)
 	end
 	themeConns = {}
-	activeGarlandBulbs = {}
 end
 
 enableDarkRooms()
 playChristmasMusic()
-startGarlandTwinkleLoop()
 
 local currentRooms = Workspace:WaitForChild("CurrentRooms")
 for _, room in ipairs(currentRooms:GetChildren()) do
