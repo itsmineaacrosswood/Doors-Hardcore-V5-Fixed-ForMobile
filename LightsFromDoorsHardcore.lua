@@ -1,7 +1,6 @@
 -- Lights
 local G = getgenv()
 local Workspace = game:GetService("Workspace")
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CurrentRooms = Workspace:WaitForChild("CurrentRooms")
 
@@ -17,7 +16,7 @@ local roomShafts = {}
 local roomPropConns = {}
 local activeRoomKeys = {}
 local scriptAlive = true
-local childAddedConn = nil
+local globalConns = {}
 
 local function isChandelierOrCeiling(inst)
 	local curr = inst
@@ -142,33 +141,6 @@ local function buildExactHardcoreLight(neonPart, fixture, roomKey)
 	mainBeam.Parent = neonPart
 	trackShaftObj(roomKey, mainBeam)
 
-	local haloAtt = Instance.new("Attachment")
-	haloAtt.Name = "Bright sh idfk"
-	haloAtt.Parent = neonPart
-	haloAtt.WorldPosition = neonPart.Position + Vector3.new(0, 0.08, 0)
-	trackShaftObj(roomKey, haloAtt)
-
-	local haloParticle = Instance.new("ParticleEmitter")
-	haloParticle.Texture = "rbxassetid://134531489"
-	haloParticle.Color = ColorSequence.new(BEAM_COLOR)
-	haloParticle.LightEmission = 0.55
-	haloParticle.Rate = 2
-	haloParticle.Speed = NumberRange.new(0, 0)
-	haloParticle.Lifetime = NumberRange.new(0.5, 0.5)
-	haloParticle.LockedToPart = true
-	haloParticle.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 1.15),
-		NumberSequenceKeypoint.new(0.5, 1.40),
-		NumberSequenceKeypoint.new(1, 1.15)
-	})
-	haloParticle.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.82),
-		NumberSequenceKeypoint.new(0.5, 0.88),
-		NumberSequenceKeypoint.new(1, 1)
-	})
-	haloParticle.Parent = haloAtt
-	trackShaftObj(roomKey, haloParticle)
-
 	local dustBox = Instance.new("Part")
 	dustBox.Name = "HardcoreDustZone"
 	dustBox.Size = Vector3.new(3.8, 7.5, 3.8)
@@ -209,7 +181,6 @@ local function buildExactHardcoreLight(neonPart, fixture, roomKey)
 
 	local function setShaftVisible(state)
 		if mainBeam and mainBeam.Parent then mainBeam.Enabled = state end
-		if haloParticle and haloParticle.Parent then haloParticle.Enabled = state end
 		if dustParticle and dustParticle.Parent then dustParticle.Enabled = state end
 	end
 
@@ -232,7 +203,6 @@ local function buildExactHardcoreLight(neonPart, fixture, roomKey)
 		lastAppliedColor = newCol
 
 		if mainBeam and mainBeam.Parent then mainBeam.Color = ColorSequence.new(newCol) end
-		if haloParticle and haloParticle.Parent then haloParticle.Color = ColorSequence.new(newCol) end
 		if dustParticle and dustParticle.Parent then dustParticle.Color = ColorSequence.new(newCol) end
 	end
 
@@ -339,7 +309,7 @@ local function activateRoom(room)
 			if isWallSconceOrStand(desc) then
 				task.defer(applyHardcoreFixture, desc, roomKey)
 			end
-			if i % 35 == 0 then task.wait() end
+			if i % 40 == 0 then task.wait() end
 		end
 	end)
 
@@ -354,25 +324,12 @@ local function activateRoom(room)
 	end)
 end
 
-local function getPlayerCurrentRoomNumber()
-	local plr = Players.LocalPlayer
-	local char = plr and plr.Character
-	local attrRoom = char and char:GetAttribute("CurrentRoom")
-	if type(attrRoom) == "number" then
-		return attrRoom
-	end
+local gameData = ReplicatedStorage:WaitForChild("GameData")
+local latestRoom = gameData:WaitForChild("LatestRoom")
 
-	local gameData = ReplicatedStorage:FindFirstChild("GameData")
-	local latestRoom = gameData and gameData:FindFirstChild("LatestRoom")
-	return latestRoom and latestRoom.Value or 0
-end
-
-local lastCenterRoom = -999
-local function updateSurroundingRooms(force)
+local function updateSurroundingRooms()
 	if not scriptAlive then return end
-	local center = getPlayerCurrentRoomNumber()
-	if not force and center == lastCenterRoom then return end
-	lastCenterRoom = center
+	local center = latestRoom.Value or 0
 
 	local keepSet = {
 		[tostring(center - 1)] = true,
@@ -396,24 +353,23 @@ end
 
 G.LightsCleanup = function()
 	scriptAlive = false
-	if childAddedConn then
-		childAddedConn:Disconnect()
-		childAddedConn = nil
+	for _, c in ipairs(globalConns) do
+		pcall(function() c:Disconnect() end)
 	end
+	globalConns = {}
 	for roomKey, _ in pairs(activeRoomKeys) do
 		unloadRoom(roomKey)
 	end
 end
 
-updateSurroundingRooms(true)
+updateSurroundingRooms()
 
-childAddedConn = CurrentRooms.ChildAdded:Connect(function(room)
-	task.wait(0.2)
-	updateSurroundingRooms(true)
-end)
+table.insert(globalConns, CurrentRooms.ChildAdded:Connect(function()
+	task.wait(0.25)
+	updateSurroundingRooms()
+end))
 
-task.spawn(function()
-	while scriptAlive and task.wait(0.4) do
-		updateSurroundingRooms(false)
-	end
-end)
+table.insert(globalConns, latestRoom.Changed:Connect(function()
+	task.wait(0.15)
+	updateSurroundingRooms()
+end))
