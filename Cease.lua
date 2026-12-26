@@ -22,7 +22,7 @@ local function hashString(u)
 	return tostring(hash)
 end
 
-G.LoadGithubModel = function(url)
+local function loadCeaseModel(url)
 	if G.CeaseAssetCache.modelTemplate and G.CeaseAssetCache.modelTemplate.Parent ~= nil then
 		local okClone, cloned = pcall(function() return G.CeaseAssetCache.modelTemplate:Clone() end)
 		if okClone and cloned then return cloned end
@@ -71,7 +71,7 @@ local function ceasetheroom()
 	if G.CeaseRunning then return end
 	G.CeaseRunning = true
 
-	local flySpeed = 45
+	local flySpeed = 62
 	local heightOffset = Vector3.new(0, 3.8, 0)
 	local gameData = ReplicatedStorage:WaitForChild("GameData")
 	local latestRoom = gameData:WaitForChild("LatestRoom")
@@ -83,7 +83,7 @@ local function ceasetheroom()
 		return
 	end
 
-	local entity = G.LoadGithubModel and G.LoadGithubModel(MODEL_URL)
+	local entity = loadCeaseModel(MODEL_URL)
 	if not entity then
 		G.CeaseRunning = false
 		return
@@ -97,12 +97,12 @@ local function ceasetheroom()
 		elseif obj:IsA("BodyMover") then
 			obj:Destroy()
 		elseif obj:IsA("ParticleEmitter") then
-			if obj.Rate > 45 then obj.Rate = 45 end
+			if obj.Rate > 35 then obj.Rate = 35 end
 		end
 	end
 
 	entity.Parent = Workspace
-	Debris:AddItem(entity, 45)
+	Debris:AddItem(entity, 120)
 
 	local entityPart = entity:FindFirstChild("Cease") or entity:FindFirstChildWhichIsA("BasePart")
 	if not entityPart then
@@ -111,23 +111,22 @@ local function ceasetheroom()
 		return
 	end
 
-	local camShake, cameraShaker
-	local okShake, mod = pcall(function() return require(ReplicatedStorage:WaitForChild("CameraShaker")) end)
-	if okShake and mod then
-		cameraShaker = mod
-		local camera = Workspace.CurrentCamera
-		camShake = cameraShaker.new(Enum.RenderPriority.Camera.Value, function(cf)
-			if camera then camera.CFrame = camera.CFrame * cf end
-		end)
-		camShake:Start()
-		camShake:Shake(cameraShaker.Presets.Earthquake)
+	local camShake = G.SharedCamShake
+	if not camShake then
+		local okShake, mod = pcall(function() return require(ReplicatedStorage:WaitForChild("CameraShaker")) end)
+		if okShake and mod then
+			local camera = Workspace.CurrentCamera
+			camShake = mod.new(Enum.RenderPriority.Last.Value, function(cf)
+				if camera then camera.CFrame = camera.CFrame * cf end
+			end)
+			camShake:Start()
+		end
+	else
+		pcall(function() camShake:Start() end)
 	end
 
-	local function cleanupAll()
-		if camShake then
-			pcall(function() camShake:Stop() end)
-		end
-		G.CeaseRunning = false
+	if camShake then
+		camShake:ShakeOnce(7, 5, 0.1, 2.5)
 	end
 
 	local silenceSound = entity:FindFirstChild("Silence", true)
@@ -168,16 +167,16 @@ local function ceasetheroom()
 	task.wait(2)
 	if rushSound and rushSound:IsA("Sound") and entity.Parent then rushSound:Play() end
 
-	local minRoom = math.max(1, latestRoom.Value - 7)
-	local waypoints, roomNumbers = {}, {}
+	local roomNumbers = {}
 	for _, r in ipairs(currentRooms:GetChildren()) do
 		local num = tonumber(r.Name)
-		if num and not (minRoom > num) and not (num > latestRoom.Value + 1) then
+		if num then
 			table.insert(roomNumbers, num)
 		end
 	end
 	table.sort(roomNumbers)
 
+	local waypoints = {}
 	for _, num in ipairs(roomNumbers) do
 		local room = currentRooms:FindFirstChild(tostring(num))
 		if room then
@@ -224,10 +223,9 @@ local function ceasetheroom()
 		return false
 	end
 
-	local shakenRecently = false
 	task.spawn(function()
 		while active and entity and entity.Parent and not killed do
-			task.wait(0.08)
+			task.wait(0.12)
 			local char = player.Character
 			local hum = char and char:FindFirstChildOfClass("Humanoid")
 			local hrp = char and char:FindFirstChild("HumanoidRootPart")
@@ -247,10 +245,10 @@ local function ceasetheroom()
 					end)
 					break
 				end
-				if 60 >= (entityPart.Position - hrp.Position).Magnitude and camShake and not shakenRecently then
-					shakenRecently = true
-					camShake:ShakeOnce(2.4, 25, 0.5, 2)
-					task.delay(1.6, function() shakenRecently = false end)
+				local dist = (entityPart.Position - hrp.Position).Magnitude
+				if 130 >= dist and camShake then
+					local power = math.clamp(1 - (dist / 130), 0.15, 1)
+					camShake:ShakeOnce(9 * power, 12, 0.05, 0.35)
 				end
 			end
 		end
@@ -284,7 +282,7 @@ local function ceasetheroom()
 		entityPart.Anchored = false
 	end
 	Debris:AddItem(entity, 3)
-	cleanupAll()
+	G.CeaseRunning = false
 end
 
 task.spawn(function() pcall(ceasetheroom) end)
